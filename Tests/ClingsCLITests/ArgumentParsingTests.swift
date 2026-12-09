@@ -158,6 +158,18 @@ struct ArgumentParsingTests {
             #expect(command.tags == ["work", "urgent"])
         }
 
+        @Test func tagOptionsAreExclusive() {
+            #expect(throws: Error.self) {
+                try UpdateCommand.parse(["JKL012", "--tags", "a", "--remove-tags", "b"])
+            }
+            #expect(throws: Error.self) {
+                try UpdateCommand.parse(["JKL012", "--remove-tags", "b", "--clear-tags"])
+            }
+            #expect(throws: Error.self) {
+                try UpdateCommand.parse(["JKL012", "--tags", "a", "--clear-tags"])
+            }
+        }
+
         @Test func allOptions() throws {
             let command = try UpdateCommand.parse([
                 "JKL012",

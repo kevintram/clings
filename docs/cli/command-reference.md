@@ -104,6 +104,8 @@ clings complete --title "Review release checklist"
 clings cancel abc123
 clings delete abc123 --force
 clings update abc123 --name "Updated title" --tags docs urgent
+clings update abc123 --remove-tags urgent
+clings update abc123 --clear-tags
 clings undo
 clings undo --show
 ```
@@ -214,9 +216,12 @@ times embedded in task text. Use `--parse-only` to inspect the complete mutation
 ### update ID
 
 Accepts `--name TEXT`, `--notes TEXT`, `--due DATE`, `--when DATE`,
-`--heading NAME`, `--tags TAG...`, and `--parse-only`. At least one property is required.
-Tags replace the existing set; `--tags docs urgent` is two tags, while
-`--tags docs,urgent` is one tag value.
+`--heading NAME`, `--tags TAG...`, `--remove-tags TAG...`, `--clear-tags`, and
+`--parse-only`. At least one property is required.
+`--tags` replaces the existing set; `--tags docs urgent` is two tags, while
+`--tags docs,urgent` is one tag value. `--remove-tags` drops only the named tags
+and fails without writing if the todo lacks one; `--clear-tags` removes them all.
+Use only one of the three tag options at a time.
 
 `--when` recognizes `today`, `tomorrow`, `evening`, `anytime`, `someday`, or a
 parseable date. `--when`/`--heading` require a Things URL token, validated before

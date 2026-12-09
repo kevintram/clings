@@ -170,7 +170,7 @@ Bulk filters apply **only to the selected list** (default: Today). Without a fil
 | `filter` | Structured queries over open lists |
 | `show` | Inspect one exact todo ID |
 | `add` | Natural-language capture, templates, parsing preview |
-| `update` | Edit title, notes, deadline, schedule, heading, tags |
+| `update` | Edit title, notes, deadline, schedule, heading, tags (set, remove, or clear) |
 | `complete` | Complete by ID or unambiguous text; alias `done` |
 | `cancel` | Mark a todo canceled |
 | `delete` | Cancel via automation, not Trash movement; alias `rm` |
