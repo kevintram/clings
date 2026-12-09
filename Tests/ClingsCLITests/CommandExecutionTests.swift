@@ -288,6 +288,34 @@ struct CommandExecutionTests {
         }
     }
 
+    @Test func updateRemovesAndClearsTags() async throws {
+        try await CommandTestSupport.withTemporaryConfigDirectory { _ in
+            let todo = CommandFixtures.todo(id: "todo-1", name: "Tagged", tags: [CommandFixtures.docsTag, CommandFixtures.urgentTag])
+            let client = RecordingThingsClient()
+            client.todosByID[todo.id] = todo
+
+            let preview = try await runAsync(UpdateCommand.parse([todo.id, "--remove-tags", "docs", "--parse-only", "--json"]), client: client)
+            #expect(preview.contains("\"urgent\""))
+            #expect(!preview.contains("\"docs\""))
+            #expect(client.updatedTodos.isEmpty)
+
+            await #expect(throws: ThingsError.self) {
+                _ = try await runAsync(UpdateCommand.parse([todo.id, "--name", "Renamed", "--remove-tags", "missing"]), client: client)
+            }
+            #expect(client.updatedTodos.isEmpty)
+
+            _ = try await runAsync(UpdateCommand.parse([todo.id, "--remove-tags", "docs"]), client: client)
+            #expect(client.updatedTodos.last?.4 == ["urgent"])
+
+            _ = try await runAsync(UpdateCommand.parse([todo.id, "--clear-tags"]), client: client)
+            #expect(client.updatedTodos.last?.4 == [])
+
+            let undo = try await runAsync(UndoCommand.parse([]), client: client)
+            #expect(undo.contains("Undid update for todo-1"))
+            #expect(client.todosByID[todo.id]?.tags.map(\.name) == ["urgent"])
+        }
+    }
+
     @Test func focusPickAndProjectCommandsUseRuntimeData() async throws {
         try await CommandTestSupport.withTemporaryConfigDirectory { _ in
             let overdue = CommandFixtures.todo(

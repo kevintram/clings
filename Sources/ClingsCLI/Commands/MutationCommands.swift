@@ -191,7 +191,9 @@ struct UpdateCommand: AsyncParsableCommand {
         Only specified options will be updated.
 
         --tags replaces the existing tag set; pass separate names, not a comma
-        list. --when and --heading require a configured Things URL auth token.
+        list. --remove-tags drops only the named tags and keeps the rest;
+        --clear-tags removes them all. Use one of the three at a time.
+        --when and --heading require a configured Things URL auth token.
         Undo restores name, notes, deadline, and tags, but not scheduling/headings.
 
         EXAMPLES:
@@ -201,6 +203,8 @@ struct UpdateCommand: AsyncParsableCommand {
           clings update ABC123 --when tomorrow
           clings update ABC123 --heading "Waiting on them"
           clings update ABC123 --tags docs urgent
+          clings update ABC123 --remove-tags urgent
+          clings update ABC123 --clear-tags
         """
     )
 
@@ -225,9 +229,30 @@ struct UpdateCommand: AsyncParsableCommand {
     @Option(name: .long, parsing: .upToNextOption, help: "New tags (replaces existing)")
     var tags: [String] = []
 
+    @Option(name: .long, parsing: .upToNextOption, help: "Tags to remove (keeps the others)")
+    var removeTags: [String] = []
+
+    @Flag(name: .long, help: "Remove all tags")
+    var clearTags = false
+
     @OptionGroup var output: OutputOptions
     @Flag(name: .long, help: "Preview final fields and undo capabilities without writing or requiring an auth token")
     var parseOnly = false
+
+    func validate() throws {
+        let tagOptions = [!tags.isEmpty, !removeTags.isEmpty, clearTags].filter { $0 }.count
+        if tagOptions > 1 {
+            throw ValidationError("Use only one of --tags, --remove-tags, or --clear-tags.")
+        }
+    }
+
+    /// The requested tag change, if any.
+    var tagEdit: TagEdit? {
+        if !tags.isEmpty { return .replace(tags) }
+        if !removeTags.isEmpty { return .remove(removeTags) }
+        if clearTags { return .clear }
+        return nil
+    }
 
     func run() async throws {
         if parseOnly {
@@ -238,8 +263,8 @@ struct UpdateCommand: AsyncParsableCommand {
 
     private func perform() async throws {
         // Check if any update options provided
-        guard name != nil || notes != nil || due != nil || when != nil || heading != nil || !tags.isEmpty else {
-            throw ThingsError.invalidState("No update options provided. Use --name, --notes, --due, --when, --heading, or --tags.")
+        guard name != nil || notes != nil || due != nil || when != nil || heading != nil || tagEdit != nil else {
+            throw ThingsError.invalidState("No update options provided. Use --name, --notes, --due, --when, --heading, --tags, --remove-tags, or --clear-tags.")
         }
 
         let dueDate = try resolveDate(due)
@@ -285,7 +310,7 @@ struct UpdateCommand: AsyncParsableCommand {
             let previous = try await client.fetchTodo(id: id)
             let preview = TaskPreview(
                 id: id, title: name ?? previous.name, notes: notes ?? previous.notes,
-                tags: tags.isEmpty ? previous.tags.map(\.name) : tags,
+                tags: try tagEdit?.apply(to: previous.tags.map(\.name)) ?? previous.tags.map(\.name),
                 project: previous.project?.name, area: previous.area?.name,
                 when: when == nil ? previous.scheduledDate : scheduledDate,
                 deadline: dueDate ?? previous.dueDate, scheduleExpression: resolvedWhen,
@@ -317,16 +342,18 @@ struct UpdateCommand: AsyncParsableCommand {
         }
 
         let previousSnapshot = try await client.fetchTodo(id: id)
+        // Resolve before writing anything, so a bad --remove-tags changes nothing.
+        let newTags = try tagEdit?.apply(to: previousSnapshot.tags.map(\.name))
 
         // Update via JXA (name, notes, dueDate, tags)
-        let hasJXAUpdates = name != nil || notes != nil || dueDate != nil || !tags.isEmpty
+        let hasJXAUpdates = name != nil || notes != nil || dueDate != nil || newTags != nil
         if hasJXAUpdates {
             do { try await client.updateTodo(
                 id: id,
                 name: name,
                 notes: notes,
                 dueDate: dueDate,
-                tags: tags.isEmpty ? nil : tags
+                tags: newTags
             ) } catch let error as AppliedMutationError {
                 try reportPartial(error, entry: UndoEntry(operation: .update, todoID: id, snapshot: TodoSnapshot(todo: previousSnapshot)))
             }
@@ -339,7 +366,7 @@ struct UpdateCommand: AsyncParsableCommand {
             } catch {
                 if hasJXAUpdates {
                     let jxaFields = [name != nil ? "name" : nil, notes != nil ? "notes" : nil,
-                                     dueDate != nil ? "due date" : nil, !tags.isEmpty ? "tags" : nil]
+                                     dueDate != nil ? "due date" : nil, newTags != nil ? "tags" : nil]
                         .compactMap(\.self).joined(separator: ", ")
                     let result = try recordApplied(UndoEntry(operation: .update, todoID: id, snapshot: TodoSnapshot(todo: previousSnapshot)), message: "Partial update: \(jxaFields) updated, but URL update failed", unsupported: ["schedule", "heading"])
                     throw try CommandFailure(exitStatus: 2, code: "mutation_partial", message: "Partial update: \(jxaFields) applied, but --when/--heading failed: \(error.localizedDescription)", dataJSON: payloadJSON(result))
