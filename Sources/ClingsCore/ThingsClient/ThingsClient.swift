@@ -74,7 +74,8 @@ public protocol ThingsClientProtocol: Sendable {
     func cancelTodo(id: String) async throws
     func deleteTodo(id: String) async throws
     func moveTodo(id: String, toProject: String) async throws
-    func updateTodo(id: String, name: String?, notes: String?, dueDate: Date?, tags: [String]?) async throws
+    /// `clearDueDate` removes the deadline; it is ignored when `dueDate` is set.
+    func updateTodo(id: String, name: String?, notes: String?, dueDate: Date?, clearDueDate: Bool, tags: [String]?) async throws
     func restoreTodo(_ snapshot: TodoSnapshot) async throws
     func moveTodo(id: String, toProjectID: String) async throws
 
@@ -107,6 +108,10 @@ public protocol ThingsDatabaseReadable: Sendable {
 }
 
 public extension ThingsClientProtocol {
+    func updateTodo(id: String, name: String?, notes: String?, dueDate: Date?, tags: [String]?) async throws {
+        try await updateTodo(id: id, name: name, notes: notes, dueDate: dueDate, clearDueDate: false, tags: tags)
+    }
+
     func restoreTodo(_: TodoSnapshot) async throws {
         throw ThingsError.invalidState("This client cannot restore nullable todo fields")
     }
@@ -368,7 +373,8 @@ public actor ThingsClient: ThingsClientProtocol {
         }
     }
 
-    public func updateTodo(id: String, name: String?, notes: String?, dueDate: Date?, tags: [String]?) async throws {
+    public func updateTodo(id: String, name: String?, notes: String?, dueDate: Date?, clearDueDate: Bool, tags: [String]?) async throws {
+        let clearDueDate = clearDueDate && dueDate == nil
         // Handle non-tag updates via JXA (name, notes, dueDate work fine)
         if name != nil || notes != nil || dueDate != nil {
             let script = JXAScripts.updateTodo(id: id, name: name, notes: notes, dueDate: dueDate, tags: nil)
@@ -376,12 +382,25 @@ public actor ThingsClient: ThingsClientProtocol {
             try result.check(fallbackID: id)
         }
 
+        // JXA can't assign null to dueDate, so clearing goes through AppleScript.
+        if clearDueDate {
+            do {
+                _ = try await bridge.executeAppleScript(JXAScripts.clearDueDateAppleScript(id: id))
+            } catch {
+                let fields = [name != nil ? "title" : nil, notes != nil ? "notes" : nil].compactMap { $0 }
+                if !fields.isEmpty {
+                    throw AppliedMutationError(id: id, fields: fields, message: error.localizedDescription)
+                }
+                throw error
+            }
+        }
+
         if let tags = tags {
             let tagScript = JXAScripts.setTodoTagsAppleScript(id: id, tags: tags)
             do {
                 _ = try await bridge.executeAppleScript(tagScript)
             } catch {
-                let fields = [name != nil ? "title" : nil, notes != nil ? "notes" : nil, dueDate != nil ? "deadline" : nil].compactMap { $0 }
+                let fields = [name != nil ? "title" : nil, notes != nil ? "notes" : nil, dueDate != nil || clearDueDate ? "deadline" : nil].compactMap { $0 }
                 if !fields.isEmpty {
                     throw AppliedMutationError(id: id, fields: fields, message: error.localizedDescription)
                 }

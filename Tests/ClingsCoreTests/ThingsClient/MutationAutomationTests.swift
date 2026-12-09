@@ -184,4 +184,37 @@ struct MutationAutomationTests {
             catch let error as AppliedMutationError { #expect(error.id == "task"); #expect(error.fields == ["title"]) }
         }
     }
+
+    @Test func realClientClearsDeadlineThroughAppleScript() async throws {
+        for hybrid in [false, true] {
+            let bridge = MockJXAExecutor()
+            bridge.jsonResponses = try [.success(mutationResultJSON(success: true)), .success(mutationResultJSON(success: true))]
+            bridge.appleScriptResponses = [.success("ok"), .failure(ThingsError.operationFailed("clear failed"))]
+            let client: any ThingsClientProtocol = hybrid ? HybridThingsClient(database: MockThingsDatabaseReader(), jxaBridge: bridge) : ThingsClient(bridge: bridge)
+
+            try await client.updateTodo(id: "task", name: nil, notes: nil, dueDate: nil, clearDueDate: true, tags: nil)
+            #expect(bridge.appleScriptScripts[0].contains("delete due date of to do id \"task\""))
+
+            // The title was already written when clearing failed, so the error says so.
+            do { try await client.updateTodo(id: "task", name: "Changed", notes: nil, dueDate: nil, clearDueDate: true, tags: nil); Issue.record("Expected partial update") }
+            catch let error as AppliedMutationError { #expect(error.fields == ["title"]) }
+        }
+    }
+
+    @Test func realClientReportsClearedDeadlineAndPrefersSetDate() async throws {
+        for hybrid in [false, true] {
+            let bridge = MockJXAExecutor()
+            bridge.jsonResponses = try [.success(mutationResultJSON(success: true))]
+            bridge.appleScriptResponses = [.success("ok"), .failure(ThingsError.operationFailed("tag failed")), .success("ok")]
+            let client: any ThingsClientProtocol = hybrid ? HybridThingsClient(database: MockThingsDatabaseReader(), jxaBridge: bridge) : ThingsClient(bridge: bridge)
+
+            // A tag failure after the clear reports the deadline as already changed.
+            do { try await client.updateTodo(id: "task", name: nil, notes: nil, dueDate: nil, clearDueDate: true, tags: ["work"]); Issue.record("Expected partial update") }
+            catch let error as AppliedMutationError { #expect(error.fields == ["deadline"]) }
+
+            // A new deadline wins over clearing: no delete is sent.
+            try await client.updateTodo(id: "task", name: nil, notes: nil, dueDate: Date(timeIntervalSince1970: 0), clearDueDate: true, tags: nil)
+            #expect(bridge.appleScriptScripts.count == 2)
+        }
+    }
 }

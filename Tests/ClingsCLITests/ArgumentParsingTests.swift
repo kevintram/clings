@@ -170,6 +170,12 @@ struct ArgumentParsingTests {
             }
         }
 
+        @Test func dueOptionsAreExclusive() {
+            #expect(throws: Error.self) {
+                try UpdateCommand.parse(["JKL012", "--due", "today", "--clear-due"])
+            }
+        }
+
         @Test func allOptions() throws {
             let command = try UpdateCommand.parse([
                 "JKL012",
