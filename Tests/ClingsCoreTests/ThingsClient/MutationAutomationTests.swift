@@ -165,7 +165,8 @@ struct MutationAutomationTests {
             try await client.restoreTodo(TodoSnapshot(id: "task", name: "Original", status: .canceled))
             try await client.moveTodo(id: "task", toProjectID: "exact-project")
             #expect(bridge.appleScriptScripts[0].contains("set notes of targetTodo to \"\""))
-            #expect(bridge.appleScriptScripts[0].contains("set due date of targetTodo to missing value"))
+            // Things rejects `set due date … to missing value`; deleting clears it.
+            #expect(bridge.appleScriptScripts[0].contains("delete due date of targetTodo"))
             #expect(bridge.appleScriptScripts[0].contains("set status of targetTodo to canceled"))
             #expect(bridge.appleScriptScripts[2].contains("project id \"exact-project\""))
         }
