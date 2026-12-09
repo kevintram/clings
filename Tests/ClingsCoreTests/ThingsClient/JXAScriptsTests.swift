@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 @testable import ClingsCore
+import Foundation
 import Testing
 
 @Suite("JXAScripts")
@@ -378,6 +379,17 @@ struct JXAScriptsTests {
             let script = JXAScripts.createTodo(name: "Task")
             #expect(script.contains("tell application \"Things3\""))
             #expect(script.contains("end tell"))
+        }
+    }
+
+    @Suite("Restore")
+    struct Restore {
+        @Test func restoreSetsExistingDeadline() {
+            let script = JXAScripts.restoreTodoAppleScript(
+                TodoSnapshot(id: "t", name: "N", dueDate: Date(timeIntervalSince1970: 0), status: .open)
+            )
+            #expect(script.contains("set due date of targetTodo to restoredDeadline"))
+            #expect(!script.contains("delete due date"))
         }
     }
 }

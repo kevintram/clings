@@ -68,7 +68,7 @@ public enum JXAScripts {
             set notes of targetTodo to "\((snapshot.notes ?? "").appleScriptEscaped)"
             set end of appliedFields to "notes"
             \(setup)
-            set due date of targetTodo to \(snapshot.dueDate == nil ? "missing value" : "restoredDeadline")
+            \(snapshot.dueDate == nil ? "delete due date of targetTodo" : "set due date of targetTodo to restoredDeadline")
             set end of appliedFields to "deadline"
             set status of targetTodo to \(status)
             set end of appliedFields to "status"
