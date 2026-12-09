@@ -188,7 +188,8 @@ public final class HybridThingsClient: ThingsClientProtocol, @unchecked Sendable
         }
     }
 
-    public func updateTodo(id: String, name: String?, notes: String?, dueDate: Date?, tags: [String]?) async throws {
+    public func updateTodo(id: String, name: String?, notes: String?, dueDate: Date?, clearDueDate: Bool, tags: [String]?) async throws {
+        let clearDueDate = clearDueDate && dueDate == nil
         // Handle non-tag updates via JXA (name, notes, dueDate work fine)
         if name != nil || notes != nil || dueDate != nil {
             let script = JXAScripts.updateTodo(id: id, name: name, notes: notes, dueDate: dueDate, tags: nil)
@@ -196,12 +197,25 @@ public final class HybridThingsClient: ThingsClientProtocol, @unchecked Sendable
             try result.check(fallbackID: id)
         }
 
+        // JXA can't assign null to dueDate, so clearing goes through AppleScript.
+        if clearDueDate {
+            do {
+                _ = try await jxaBridge.executeAppleScript(JXAScripts.clearDueDateAppleScript(id: id))
+            } catch {
+                let fields = [name != nil ? "title" : nil, notes != nil ? "notes" : nil].compactMap { $0 }
+                if !fields.isEmpty {
+                    throw AppliedMutationError(id: id, fields: fields, message: error.localizedDescription)
+                }
+                throw error
+            }
+        }
+
         if let tags = tags {
             let tagScript = JXAScripts.setTodoTagsAppleScript(id: id, tags: tags)
             do {
                 _ = try await jxaBridge.executeAppleScript(tagScript)
             } catch {
-                let fields = [name != nil ? "title" : nil, notes != nil ? "notes" : nil, dueDate != nil ? "deadline" : nil].compactMap { $0 }
+                let fields = [name != nil ? "title" : nil, notes != nil ? "notes" : nil, dueDate != nil || clearDueDate ? "deadline" : nil].compactMap { $0 }
                 if !fields.isEmpty {
                     throw AppliedMutationError(id: id, fields: fields, message: error.localizedDescription)
                 }

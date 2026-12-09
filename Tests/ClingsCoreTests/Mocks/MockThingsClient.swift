@@ -157,7 +157,7 @@ final class MockThingsClient: ThingsClientProtocol, @unchecked Sendable {
         moveOperations.append((id, projectName))
     }
 
-    func updateTodo(id: String, name: String?, notes: String?, dueDate: Date?, tags: [String]?) async throws {
+    func updateTodo(id: String, name: String?, notes: String?, dueDate: Date?, clearDueDate _: Bool, tags: [String]?) async throws {
         if let error = errorToThrow { throw error }
         updateOperations.append((id, name, notes, dueDate, tags))
     }

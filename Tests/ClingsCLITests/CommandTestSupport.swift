@@ -253,6 +253,7 @@ final class RecordingThingsClient: ThingsClientProtocol, @unchecked Sendable {
     private(set) var deletedIDs: [String] = []
     private(set) var movedTodos: [(String, String)] = []
     private(set) var updatedTodos: [(String, String?, String?, Date?, [String]?)] = []
+    private(set) var clearedDueDateIDs: [String] = []
     private(set) var createdTodos: [(String, String?, Date?, Date?, [String], String?, String?, [String])] = []
     private(set) var createdProjects: [(String, String?, Date?, Date?, [String], String?)] = []
     private(set) var searchQueries: [String] = []
@@ -384,7 +385,7 @@ final class RecordingThingsClient: ThingsClientProtocol, @unchecked Sendable {
         movedTodos.append((id, projectName))
     }
 
-    func updateTodo(id: String, name: String?, notes: String?, dueDate: Date?, tags: [String]?) async throws {
+    func updateTodo(id: String, name: String?, notes: String?, dueDate: Date?, clearDueDate: Bool, tags: [String]?) async throws {
         if let error {
             throw error
         }
@@ -400,6 +401,10 @@ final class RecordingThingsClient: ThingsClientProtocol, @unchecked Sendable {
         }
         if let dueDate {
             todosByID[id]?.dueDate = dueDate
+        }
+        if clearDueDate {
+            clearedDueDateIDs.append(id)
+            todosByID[id]?.dueDate = nil
         }
         if let tags {
             todosByID[id]?.tags = tags.map { ClingsCore.Tag(id: $0, name: $0) }

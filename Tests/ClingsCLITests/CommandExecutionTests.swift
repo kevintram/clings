@@ -316,6 +316,26 @@ struct CommandExecutionTests {
         }
     }
 
+    @Test func updateClearsDeadline() async throws {
+        try await CommandTestSupport.withTemporaryConfigDirectory { _ in
+            var todo = CommandFixtures.todo(id: "todo-1", name: "Due soon")
+            todo.dueDate = Date(timeIntervalSince1970: 1_800_000_000)
+            let client = RecordingThingsClient()
+            client.todosByID[todo.id] = todo
+
+            let preview = try await runAsync(UpdateCommand.parse([todo.id, "--clear-due", "--parse-only", "--json"]), client: client)
+            #expect(!preview.contains("\"deadline\""))
+            #expect(client.clearedDueDateIDs.isEmpty)
+
+            _ = try await runAsync(UpdateCommand.parse([todo.id, "--clear-due"]), client: client)
+            #expect(client.clearedDueDateIDs == ["todo-1"])
+            #expect(client.todosByID[todo.id]?.dueDate == nil)
+
+            _ = try await runAsync(UndoCommand.parse([]), client: client)
+            #expect(client.todosByID[todo.id]?.dueDate == todo.dueDate)
+        }
+    }
+
     @Test func focusPickAndProjectCommandsUseRuntimeData() async throws {
         try await CommandTestSupport.withTemporaryConfigDirectory { _ in
             let overdue = CommandFixtures.todo(

@@ -682,6 +682,17 @@ public enum JXAScripts {
         """
     }
 
+    /// Remove a todo's deadline. Things rejects `set due date … to missing value`;
+    /// `delete due date` clears it and is a no-op when there is none.
+    public static func clearDueDateAppleScript(id: String) -> String {
+        """
+        tell application "Things3"
+            delete due date of to do id "\(id.appleScriptEscaped)"
+            return "ok"
+        end tell
+        """
+    }
+
     /// Set tag names for a todo via AppleScript.
     public static func setTodoTagsAppleScript(id: String, tags: [String]) -> String {
         let tagList = tags.map { "\"\($0.appleScriptEscaped)\"" }.joined(separator: ", ")
